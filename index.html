@@ -533,6 +533,14 @@ h1, h2, h3, .navlinks, .kicker {
 }
 
 
+/* Busca geral do catálogo */
+.global-search-wrap{max-width:900px;margin:28px auto 34px;padding:20px;background:linear-gradient(145deg,#17191a,#101112);border:1px solid rgba(239,189,50,.38);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.22)}
+.global-search-label{font-family:'Montserrat',sans-serif;font-size:11px;font-weight:800;letter-spacing:.13em;color:var(--gold);margin-bottom:12px;text-align:center}
+.global-searchbar{margin:0;display:flex;gap:10px}
+.global-searchbar .searchbox{flex:1;min-width:0}
+.global-search-hint{margin:10px 0 0;text-align:center;color:#8f969c;font-size:11px}
+@media(max-width:650px){.global-search-wrap{padding:14px;margin:22px auto 26px}.global-searchbar{flex-direction:column}.global-searchbar .btn{width:100%;min-height:46px}}
+
 /* painel de categoria */
 .cat-panel-section{padding:34px 0 46px;background:#0b0c0d;border-top:1px solid #1e2022;border-bottom:1px solid #1e2022}
 .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:20px}
@@ -587,6 +595,17 @@ h1, h2, h3, .navlinks, .kicker {
       <div class="kicker">Navegue por categoria</div>
       <h2>Selecione o que procura</h2>
       <p>Clique em uma categoria para abrir a busca dela aqui mesmo e encontrar a peça pelo código ou descrição.</p>
+    </div>
+    <div class="global-search-wrap" role="search" aria-label="Busca geral do catálogo">
+      <div class="global-search-label">ENCONTRE SUA PEÇA EM TODO O CATÁLOGO</div>
+      <div class="searchbar global-searchbar">
+        <div class="searchbox">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="globalSearch" type="search" placeholder="Digite o código, descrição, veículo ou marca..." aria-label="Pesquisar em todo o catálogo">
+        </div>
+        <button type="button" class="btn" id="globalSearchButton">BUSCAR PEÇAS</button>
+      </div>
+      <p class="global-search-hint">A busca consulta todas as categorias ao mesmo tempo.</p>
     </div>
     <div class="cat-links-grid">
       <button type="button" class="cat-pill-btn" data-open-cat="Bicos e ponteiras">
@@ -717,7 +736,7 @@ document.addEventListener('DOMContentLoaded', function () {
     'Bombas': 'Bombas de Alta Pressão',
     'Linha de motor': 'Linha de Motor e Juntas'
   };
-  var catAtual = '', mostrados = 24, filtrados = [];
+  var catAtual = '', mostrados = 24, filtrados = [], buscaGlobal = false;
 
   function el(id) { return document.getElementById(id); }
 
@@ -739,32 +758,56 @@ document.addEventListener('DOMContentLoaded', function () {
     return a;
   }
 
+  function normaliza(v) {
+    return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
   function lista() {
-    var t = (el('panelSearch') && el('panelSearch').value || '').trim().toLowerCase();
+    var campo = buscaGlobal ? el('globalSearch') : el('panelSearch');
+    var t = normaliza(campo && campo.value || '').trim();
     filtrados = CATALOGO.filter(function (p) {
-      if (p.subcategoria !== catAtual) return false;
-      if (!t) return true;
-      return [p.codigo, p.descricao, p.subcategoria, p.categoria].join(' ').toLowerCase().indexOf(t) >= 0;
+      if (!buscaGlobal && p.subcategoria !== catAtual) return false;
+      if (!t) return !buscaGlobal;
+      return normaliza([p.codigo, p.descricao, p.subcategoria, p.categoria, p.marca].join(' ')).indexOf(t) >= 0;
     });
     var box = el('panelProducts');
     box.innerHTML = '';
     if (!filtrados.length) {
-      box.innerHTML = '<div class="empty">Nenhuma peça encontrada com esse termo nesta categoria. Tente outro código ou fale conosco pelo WhatsApp.</div>';
+      box.innerHTML = '<div class="empty">Nenhuma peça encontrada com esse termo. Confira o código ou tente outra descrição.</div>';
     } else {
       for (var i = 0; i < Math.min(mostrados, filtrados.length); i++) box.appendChild(monta(filtrados[i]));
     }
     el('panelStatus').textContent = t
-      ? ('Resultados para "' + t + '" em ' + (MAPA[catAtual] || catAtual))
+      ? (buscaGlobal ? 'Resultados da busca geral para "' + campo.value.trim() + '"' : 'Resultados para "' + campo.value.trim() + '" em ' + (MAPA[catAtual] || catAtual))
       : ('Mostrando as peças de ' + (MAPA[catAtual] || catAtual));
     el('panelCount').textContent = filtrados.length + ' peça(s)';
     el('panelMore').style.display = filtrados.length > mostrados ? 'inline-block' : 'none';
   }
 
+  function buscarGeral() {
+    var campo = el('globalSearch');
+    if (!campo || !campo.value.trim()) {
+      campo && campo.focus();
+      return;
+    }
+    buscaGlobal = true; catAtual = ''; mostrados = 24;
+    var sec = el('painel-categoria');
+    sec.hidden = false;
+    el('panelTitle').textContent = 'Busca geral do catálogo';
+    el('panelDesc').textContent = 'Resultados encontrados em todas as categorias. Consulte a peça diretamente pelo WhatsApp.';
+    el('panelSearch').value = '';
+    var bs = document.querySelectorAll('.cat-pill-btn');
+    for (var i = 0; i < bs.length; i++) bs[i].classList.remove('on');
+    lista();
+    window.scrollTo({ top: sec.getBoundingClientRect().top + window.pageYOffset - 80, behavior: 'smooth' });
+  }
+
   function abrir(cat) {
-    catAtual = cat; mostrados = 24;
+    buscaGlobal = false; catAtual = cat; mostrados = 24;
     var sec = el('painel-categoria');
     sec.hidden = false;
     el('panelTitle').textContent = MAPA[cat] || cat;
+    el('panelDesc').textContent = 'Digite o código ou a descrição para encontrar a peça nesta categoria.';
     el('panelSearch').value = '';
     var bs = document.querySelectorAll('.cat-pill-btn');
     for (var i = 0; i < bs.length; i++) {
@@ -779,6 +822,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var b = ev.target.closest ? ev.target.closest('.cat-pill-btn') : null;
     if (b) { ev.preventDefault(); abrir(b.getAttribute('data-open-cat')); return; }
     if (ev.target.id === 'panelClose') {
+      buscaGlobal = false;
       el('painel-categoria').hidden = true;
       var bs = document.querySelectorAll('.cat-pill-btn');
       for (var i = 0; i < bs.length; i++) bs[i].classList.remove('on');
@@ -787,14 +831,17 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
     if (ev.target.id === 'panelButton') { mostrados = 24; lista(); return; }
+    if (ev.target.id === 'globalSearchButton') { buscarGeral(); return; }
     if (ev.target.id === 'panelMore') { mostrados += 24; lista(); return; }
   });
 
   document.addEventListener('input', function (ev) {
-    if (ev.target.id === 'panelSearch') { mostrados = 24; lista(); }
+    if (ev.target.id === 'panelSearch' && !buscaGlobal) { mostrados = 24; lista(); }
+    if (ev.target.id === 'globalSearch') { /* busca sob demanda pelo botão/Enter */ }
   });
   document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Enter' && ev.target.id === 'panelSearch') { ev.preventDefault(); mostrados = 24; lista(); }
+    if (ev.key === 'Enter' && ev.target.id === 'panelSearch' && !buscaGlobal) { ev.preventDefault(); mostrados = 24; lista(); }
+    if (ev.key === 'Enter' && ev.target.id === 'globalSearch') { ev.preventDefault(); buscarGeral(); }
   });
 });
 </script>
